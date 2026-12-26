@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SRLUCXS Font Forge</title>
+  <link rel="stylesheet" href="css/styles.css" />
+  <!-- Librerías vía CDN para vectorización y compilación OTF/TTF en el navegador -->
+  <script src="https://cdn.jsdelivr.net/npm/opentype.js@1.3.4/dist/opentype.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/imagetracerjs@1.2.6/imagetracer_v1.2.6.min.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="M4 20L10 4h4l6 16" />
+          <path d="M7.5 14h9" />
+          <path d="M2 12l2-2 2 2" />
+          <path d="M18 12l2-2 2 2" />
+        </svg>
+        <div>
+          <h1>SRLUCXS Font Forge</h1>
+          <p class="subtitle">Generador local de tipografías .OTF / .TTF listas para Canva</p>
+        </div>
+      </div>
+
+      <div class="header-controls">
+        <div class="palette-picker" aria-label="Selector de paleta de acento">
+          <span class="control-label">Acento</span>
+          <button type="button" class="swatch active" data-accent="#e11d48" title="Carmesí" aria-label="Carmesí"></button>
+          <button type="button" class="swatch" data-accent="#f8fafc" title="Blanco puro" aria-label="Blanco puro"></button>
+          <button type="button" class="swatch" data-accent="#a855f7" title="Violeta" aria-label="Violeta"></button>
+          <button type="button" class="swatch" data-accent="#38bdf8" title="Cian" aria-label="Cian"></button>
+        </div>
+        <button type="button" id="btnExportFont" class="btn btn-primary">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="7 10 12 15 17 10" />
+            <line x1="12" y1="15" x2="12" y2="3" />
+          </svg>
+          Exportar .OTF
+        </button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <!-- Panel izquierdo: Configuración y herramientas -->
+      <aside class="sidebar">
+        <section class="card">
+          <h2>Metadatos de la fuente</h2>
+          <div class="field">
+            <label for="fontName">Nombre de la fuente</label>
+            <input type="text" id="fontName" value="SRLUCXS Metal" placeholder="Ej. SRLUCXS Metal" />
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label for="fontStyle">Estilo</label>
+              <input type="text" id="fontStyle" value="Regular" />
+            </div>
+            <div class="field">
+              <label for="advanceWidth">Ancho glifo</label>
+              <input type="number" id="advanceWidth" value="720" min="300" max="1400" step="20" />
+            </div>
+          </div>
+          <div class="field">
+            <label for="traceThreshold">Umbral B/N (para imágenes): <span id="thresholdVal">128</span></label>
+            <input type="range" id="traceThreshold" min="20" max="235" value="128" />
+          </div>
+          <div class="field checkbox-row">
+            <input type="checkbox" id="invertColors" />
+            <label for="invertColors">Invertir colores (letras blancas sobre fondo negro)</label>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2>Modo de carga</h2>
+          <div class="tabs">
+            <button type="button" class="tab active" data-tab="draw">Dibujar / Subir letra</button>
+            <button type="button" class="tab" data-tab="sheet">Hoja A-Z</button>
+          </div>
+
+          <div id="panel-draw" class="tab-panel active">
+            <p class="hint">Selecciona una letra en la cuadrícula derecha, dibújala aquí o sube su imagen (PNG/JPG/SVG).</p>
+            <div class="field">
+              <label for="brushSize">Grosor de trazo: <span id="brushVal">18</span>px</label>
+              <input type="range" id="brushSize" min="3" max="48" value="18" />
+            </div>
+            <div class="tool-buttons">
+              <button type="button" id="btnPen" class="btn btn-secondary active">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path d="M12 19l7-7 3 3-7 7-3-3z" />
+                  <path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z" />
+                </svg>
+                Pincel
+              </button>
+              <button type="button" id="btnEraser" class="btn btn-secondary">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path d="M20 20H7L3 16c-.8-.8-.8-2 0-2.8L13.4 2.8c.8-.8 2-.8 2.8 0L21 7.6c.8.8.8 2 0 2.8L11.4 20" />
+                </svg>
+                Borrador
+              </button>
+              <button type="button" id="btnClearCanvas" class="btn btn-secondary">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <polyline points="3 6 5 6 21 6" />
+                  <path d="M19 6l-1 14H6L5 6" />
+                  <path d="M10 11v6M14 11v6" />
+                </svg>
+                Limpiar
+              </button>
+            </div>
+            <label class="btn btn-outline upload-label">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="17 8 12 3 7 8" />
+                <line x1="12" y1="3" x2="12" y2="15" />
+              </svg>
+              Subir imagen para esta letra
+              <input type="file" id="singleGlyphUpload" accept="image/*,.svg" hidden />
+            </label>
+            <button type="button" id="btnSaveGlyph" class="btn btn-primary full-width">
+              Guardar glifo en "<span id="activeCharLabel">A</span>"
+            </button>
+          </div>
+
+          <div id="panel-sheet" class="tab-panel">
+            <p class="hint">Sube una imagen con el abecedario en cuadrícula (como la hoja de referencia A-Z). Se recortará automáticamente por filas y columnas.</p>
+            <div class="field-row">
+              <div class="field">
+                <label for="sheetCols">Columnas</label>
+                <input type="number" id="sheetCols" value="7" min="1" max="15" />
+              </div>
+              <div class="field">
+                <label for="sheetRows">Filas</label>
+                <input type="number" id="sheetRows" value="4" min="1" max="10" />
+              </div>
+            </div>
+            <div class="field">
+              <label for="sheetOrder">Orden de caracteres</label>
+              <input type="text" id="sheetOrder" value="ABCDEFGHIJKLMNOPQRSTUVWXYZ" />
+            </div>
+            <label class="btn btn-outline upload-label">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <rect x="3" y="3" width="18" height="18" rx="2" />
+                <line x1="3" y1="9" x2="21" y2="9" />
+                <line x1="3" y1="15" x2="21" y2="15" />
+                <line x1="9" y1="3" x2="9" y2="21" />
+                <line x1="15" y1="3" x2="15" y2="21" />
+              </svg>
+              Cargar hoja de abecedario
+              <input type="file" id="sheetUpload" accept="image/*" hidden />
+            </label>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2>Vista previa de texto</h2>
+          <div class="field">
+            <input type="text" id="previewText" value="SRLUCXS" placeholder="Escribe para probar..." />
+          </div>
+          <div id="previewStage" class="preview-stage" aria-live="polite"></div>
+          <p id="statusMessage" class="status-message">Listo. Dibuja o carga glifos para compilar tu fuente.</p>
+        </section>
+      </aside>
+
+      <!-- Panel derecho: Editor de glifo y cuadrícula del abecedario -->
+      <section class="editor-area">
+        <div class="canvas-panel card">
+          <div class="canvas-header">
+            <div>
+              <h2>Editando letra: <span id="editorCharTitle" class="accent-text">A</span></h2>
+              <p class="subtitle">Área de trabajo de 500 x 500 px — dibuja en negro sobre fondo blanco (o activa invertir si subes blanco sobre negro).</p>
+            </div>
+            <button type="button" id="btnApplyCurve" class="btn btn-secondary" title="Generar trazo de prueba">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M4 18c4-12 12-12 16 0" />
+              </svg>
+              Guía curva
+            </button>
+          </div>
+          <div class="canvas-wrap">
+            <canvas id="glyphCanvas" width="500" height="500"></canvas>
+            <div id="curveGuide" class="curve-guide hidden" aria-hidden="true"></div>
+          </div>
+        </div>
+
+        <div class="glyph-grid-panel card">
+          <div class="grid-header">
+            <h2>Glifos cargados (<span id="loadedCount">0</span>/<span id="totalCount">36</span>)</h2>
+            <button type="button" id="btnResetAll" class="btn btn-danger-ghost">Vaciar todo</button>
+          </div>
+          <div id="glyphGrid" class="glyph-grid"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="js/vectorizer.js"></script>
+  <script src="js/fontBuilder.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
