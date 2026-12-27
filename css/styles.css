@@ -442,3 +442,15 @@ input[type="range"] {
   color: #3f3f46;
   font-size: 0.9rem;
 }
+
+.stage { position: relative; width: 100%; max-width: 440px; }
+#glyphCanvas { display: block; }
+.guide { position: absolute; left: 0; right: 0; border-top: 1px dashed #64748b; pointer-events: none; }
+.guide.cap { top: 20%; }
+.guide.base { top: 80%; border-color: var(--accent); }
+.guide span { font-size: 0.65rem; color: #64748b; padding-left: 6px; }
+.preview-stage { display: block; font-size: 46px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
+.preview-stage .missing { opacity: 0.25; }
+.btn:focus-visible, .glyph-cell:focus-visible, .swatch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (min-width: 981px) { .editor-area { align-self: start; } }
+@media (max-width: 980px) { .editor-area { order: -1; } }

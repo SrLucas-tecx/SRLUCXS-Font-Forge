@@ -1,5 +1,8 @@
 (function () {
-  const CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789".split("");
+  const CHARS = "ABCDEFGHIJKLMNÑOPQRSTUVWXYZ0123456789ÁÉÍÓÚÜ.,-!¡?¿".split("");
+  const history = [];
+  const KEY = "fontforge-glyphs";
+  let previewId = 0, previewFace;
   const state = {
     activeChar: "A",
     tool: "pen",
@@ -51,6 +54,8 @@
 
   function startDraw(evt) {
     evt.preventDefault();
+    history.push(ctx.getImageData(0, 0, canvas.width, canvas.height));
+    if (history.length > 30) history.shift();
     state.drawing = true;
     const pos = getCanvasPos(evt);
     ctx.beginPath();
@@ -78,6 +83,7 @@
 
   function selectChar(ch) {
     state.activeChar = ch;
+    history.length = 0;
     activeCharLabel.textContent = ch;
     editorCharTitle.textContent = ch;
     clearCanvas();
@@ -134,32 +140,85 @@
     });
 
     loadedCount.textContent = String(count);
+    try { localStorage.setItem(KEY, JSON.stringify(state.glyphs)); }
+    catch (_) { setStatus("No se pudo autoguardar: almacenamiento lleno o bloqueado."); }
     renderPreview();
   }
 
-  function renderPreview() {
-    previewStage.innerHTML = "";
-    const text = (previewText.value || "").toUpperCase();
-    for (const ch of text) {
-      if (ch === " ") {
-        const sp = document.createElement("span");
-        sp.style.width = "16px";
-        previewStage.appendChild(sp);
-        continue;
-      }
-      const g = state.glyphs[ch];
-      if (g && g.previewDataUrl) {
-        const img = document.createElement("img");
-        img.src = g.previewDataUrl;
-        img.alt = ch;
-        previewStage.appendChild(img);
-      } else {
-        const miss = document.createElement("span");
-        miss.className = "preview-missing";
-        miss.textContent = ch;
-        previewStage.appendChild(miss);
-      }
+  function fontOptions() {
+    return {
+      familyName: document.getElementById("fontName").value.trim(),
+      styleName: document.getElementById("fontStyle").value.trim(),
+      spacing: Number(document.getElementById("spacing").value) || 0,
+      glyphsMap: state.glyphs
+    };
+  }
+
+  // Vista previa con la fuente real, con el mismo espaciado que el .OTF
+  async function renderPreview() {
+    const id = ++previewId;
+    previewStage.replaceChildren(...[...previewText.value.toUpperCase()].map((ch) => {
+      const s = document.createElement("span");
+      s.textContent = ch;
+      if (ch !== " " && !state.glyphs[ch]) s.className = "missing";
+      return s;
+    }));
+    if (!Object.keys(state.glyphs).length) return;
+    try {
+      const face = new FontFace("Forge" + id, window.FontBuilder.buildFont(fontOptions()).toArrayBuffer());
+      await face.load();
+      if (id !== previewId) return;
+      if (previewFace) document.fonts.delete(previewFace);
+      document.fonts.add(face);
+      previewFace = face;
+      previewStage.style.fontFamily = face.family;
+    } catch (err) {
+      setStatus("No se pudo generar la vista previa: " + err.message);
     }
+  }
+
+  // Dibuja una imagen (o celda) sin deformarla y siempre como negro sobre blanco
+  function drawSource(c, cv, img, sx, sy, sw, sh) {
+    const inv = invertColors.checked;
+    c.fillStyle = inv ? "#000000" : "#ffffff";
+    c.fillRect(0, 0, cv.width, cv.height);
+    const k = Math.min(cv.width / sw, cv.height / sh) * 0.9;
+    c.drawImage(img, sx, sy, sw, sh, (cv.width - sw * k) / 2, (cv.height - sh * k) / 2, sw * k, sh * k);
+    if (inv) {
+      c.globalCompositeOperation = "difference";
+      c.fillStyle = "#ffffff";
+      c.fillRect(0, 0, cv.width, cv.height);
+      c.globalCompositeOperation = "source-over";
+    }
+  }
+
+  // Ajusta letras y números importados entre la línea de altura y la línea base
+  function fitToGuides(cv, ch) {
+    if (!/^[A-Z0-9]$/.test(ch)) return;
+    const c = cv.getContext("2d");
+    const w = cv.width, h = cv.height;
+    const d = c.getImageData(0, 0, w, h).data;
+    let x0 = w, y0 = h, x1 = -1, y1 = -1;
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i] >= Number(thresholdInput.value)) continue;
+      const x = (i / 4) % w, y = Math.floor(i / 4 / w);
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x);
+      y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+    }
+    if (x1 < 0) return;
+    const copy = document.createElement("canvas");
+    copy.width = w; copy.height = h;
+    copy.getContext("2d").drawImage(cv, 0, 0);
+    const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+    const k = Math.min((h * 0.6) / bh, (w * 0.96) / bw);
+    c.fillStyle = "#ffffff";
+    c.fillRect(0, 0, w, h);
+    c.drawImage(copy, x0, y0, bw, bh, (w - bw * k) / 2, h * 0.8 - bh * k, bw * k, bh * k);
+  }
+
+  function undo() {
+    const last = history.pop();
+    if (last) ctx.putImageData(last, 0, 0);
   }
 
   function saveCurrentGlyph() {
@@ -167,7 +226,7 @@
       const result = window.GlyphVectorizer.canvasToSvgPaths(
         canvas,
         Number(thresholdInput.value),
-        invertColors.checked
+        false
       );
       if (!result.paths.length) {
         setStatus("No se detectó tinta. Dibuja algo o ajusta el umbral/inversión.");
@@ -175,7 +234,9 @@
       }
       state.glyphs[state.activeChar] = result;
       setStatus(`Glifo "${state.activeChar}" guardado (${result.paths.length} trazos vectoriales).`);
-      renderGrid();
+      const next = CHARS.slice(CHARS.indexOf(state.activeChar) + 1).find((c) => !state.glyphs[c]);
+      if (next) selectChar(next);
+      else renderGrid();
     } catch (err) {
       setStatus(err.message);
     }
@@ -186,11 +247,9 @@
     reader.onload = (e) => {
       const img = new Image();
       img.onload = () => {
-        clearCanvas();
-        const scale = Math.min(canvas.width / img.width, canvas.height / img.height) * 0.9;
-        const w = img.width * scale;
-        const h = img.height * scale;
-        ctx.drawImage(img, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h);
+        history.length = 0;
+        drawSource(ctx, canvas, img, 0, 0, img.width, img.height);
+        fitToGuides(canvas, state.activeChar);
         saveCurrentGlyph();
       };
       img.src = e.target.result;
@@ -222,25 +281,14 @@
             const ch = order[idx];
             if (!CHARS.includes(ch)) continue;
 
-            cctx.fillStyle = invertColors.checked ? "#000000" : "#ffffff";
-            cctx.fillRect(0, 0, cellCanvas.width, cellCanvas.height);
-            cctx.drawImage(
-              img,
-              c * cellW,
-              r * cellH,
-              cellW,
-              cellH,
-              20,
-              20,
-              360,
-              360
-            );
+            drawSource(cctx, cellCanvas, img, c * cellW, r * cellH, cellW, cellH);
+            fitToGuides(cellCanvas, ch);
 
             try {
               const res = window.GlyphVectorizer.canvasToSvgPaths(
                 cellCanvas,
                 Number(thresholdInput.value),
-                invertColors.checked
+                false
               );
               if (res.paths.length > 0) {
                 state.glyphs[ch] = res;
@@ -281,7 +329,10 @@
     document.getElementById("btnPen").classList.remove("active");
   });
 
-  document.getElementById("btnClearCanvas").addEventListener("click", clearCanvas);
+  document.getElementById("btnClearCanvas").addEventListener("click", () => {
+    history.push(ctx.getImageData(0, 0, canvas.width, canvas.height));
+    clearCanvas();
+  });
   document.getElementById("btnSaveGlyph").addEventListener("click", saveCurrentGlyph);
 
   document.getElementById("btnApplyCurve").addEventListener("click", () => {
@@ -312,6 +363,7 @@
   });
 
   document.getElementById("btnResetAll").addEventListener("click", () => {
+    if (!confirm("¿Borrar todos los glifos? No se puede deshacer.")) return;
     state.glyphs = {};
     clearCanvas();
     renderGrid();
@@ -324,12 +376,7 @@
       return;
     }
     try {
-      window.FontBuilder.exportFont({
-        familyName: document.getElementById("fontName").value.trim(),
-        styleName: document.getElementById("fontStyle").value.trim(),
-        advanceWidth: Number(document.getElementById("advanceWidth").value) || 720,
-        glyphsMap: state.glyphs
-      });
+      window.FontBuilder.exportFont(fontOptions());
       setStatus("Archivo .OTF generado y descargado.");
     } catch (err) {
       setStatus(err.message);
@@ -360,7 +407,16 @@
     });
   });
 
+  document.getElementById("btnUndo").addEventListener("click", undo);
+  document.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && e.target.tagName !== "INPUT") {
+      e.preventDefault();
+      undo();
+    }
+  });
+  document.getElementById("spacing").addEventListener("input", renderPreview);
+
   // Inicialización
-  clearCanvas();
-  renderGrid();
+  try { state.glyphs = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (_) {}
+  selectChar("A");
 })();

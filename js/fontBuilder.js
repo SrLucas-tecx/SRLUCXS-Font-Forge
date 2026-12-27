@@ -3,8 +3,8 @@
  */
 window.FontBuilder = (function () {
   const UNITS_PER_EM = 1000;
-  const ASCENDER = 800;
-  const DESCENDER = -200;
+  const ASCENDER = 950;
+  const DESCENDER = -250;
 
   /**
    * Parser básico de comandos SVG (M, L, Q, C, Z) hacia opentype.Path,
@@ -58,77 +58,49 @@ window.FontBuilder = (function () {
     }
   }
 
-  function exportFont({ familyName, styleName, advanceWidth, glyphsMap }) {
-    if (typeof opentype === "undefined") {
-      throw new Error("opentype.js no se cargó correctamente (revisa tu conexión a internet).");
-    }
-
-    const notdefGlyph = new opentype.Glyph({
-      name: ".notdef",
-      unicode: 0,
-      advanceWidth: advanceWidth,
-      path: new opentype.Path()
-    });
-
-    const spaceGlyph = new opentype.Glyph({
-      name: "space",
-      unicode: 32,
-      advanceWidth: Math.round(advanceWidth * 0.45),
-      path: new opentype.Path()
-    });
-
-    const glyphs = [notdefGlyph, spaceGlyph];
+  function buildFont({ familyName, styleName, spacing, glyphsMap }) {
+    const blank = (name, unicode, advanceWidth) =>
+      new opentype.Glyph({ name, unicode, advanceWidth, path: new opentype.Path() });
+    const glyphs = [blank(".notdef", 0, 500), blank("space", 32, 300)];
 
     Object.entries(glyphsMap).forEach(([char, data]) => {
       if (!data || !data.paths || !data.paths.length) return;
-      const otPath = new opentype.Path();
-      const targetHeight = 820;
-      const scale = targetHeight / data.height;
-      const glyphDrawWidth = data.width * scale;
-      const offsetX = (advanceWidth - glyphDrawWidth) / 2;
-      const baselineY = 740;
+      // Guías del lienzo: línea base al 80 %, altura de mayúscula (700) al 20 %
+      const scale = 700 / (data.height * 0.6);
+      const baselineY = data.height * 0.8 * scale;
+      const trace = (offsetX) => {
+        const p = new opentype.Path();
+        data.paths.forEach((d) => appendSvgPathToOpentype(p, d, scale, scale, offsetX, baselineY));
+        return p;
+      };
+      // Espaciado proporcional: cada letra ocupa su ancho real
+      const box = trace(0).getBoundingBox();
+      const path = trace(spacing - box.x1);
+      const advanceWidth = Math.round(box.x2 - box.x1 + spacing * 2);
 
-      data.paths.forEach((d) => {
-        appendSvgPathToOpentype(otPath, d, scale, scale, offsetX, baselineY);
+      new Set([char, char.toLowerCase()]).forEach((c) => {
+        const code = c.charCodeAt(0);
+        const name = "uni" + code.toString(16).toUpperCase().padStart(4, "0");
+        glyphs.push(new opentype.Glyph({ name, unicode: code, advanceWidth, path }));
       });
-
-      const code = char.charCodeAt(0);
-      glyphs.push(
-        new opentype.Glyph({
-          name: char,
-          unicode: code,
-          advanceWidth: advanceWidth,
-          path: otPath
-        })
-      );
-
-      // Duplicar mayúscula a minúscula si no existe, para escribir directo en Canva
-      if (char >= "A" && char <= "Z") {
-        const lower = char.toLowerCase();
-        if (!glyphsMap[lower]) {
-          glyphs.push(
-            new opentype.Glyph({
-              name: lower,
-              unicode: lower.charCodeAt(0),
-              advanceWidth: advanceWidth,
-              path: otPath
-            })
-          );
-        }
-      }
     });
 
-    const font = new opentype.Font({
+    return new opentype.Font({
       familyName: familyName || "SRLUCXS Metal",
       styleName: styleName || "Regular",
       unitsPerEm: UNITS_PER_EM,
       ascender: ASCENDER,
       descender: DESCENDER,
-      glyphs: glyphs
+      glyphs
     });
-
-    font.download();
   }
 
-  return { exportFont };
+  function exportFont(options) {
+    if (typeof opentype === "undefined") {
+      throw new Error("opentype.js no se cargó correctamente (revisa tu conexión a internet).");
+    }
+    buildFont(options).download();
+  }
+
+  return { buildFont, exportFont };
 })();

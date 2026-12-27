@@ -21,7 +21,7 @@
         </svg>
         <div>
           <h1>SRLUCXS Font Forge</h1>
-          <p class="subtitle">Generador local de tipografías .OTF / .TTF listas para Canva</p>
+          <p class="subtitle">Generador local de tipografías .OTF listas para Canva</p>
         </div>
       </div>
 
@@ -59,8 +59,8 @@
               <input type="text" id="fontStyle" value="Regular" />
             </div>
             <div class="field">
-              <label for="advanceWidth">Ancho glifo</label>
-              <input type="number" id="advanceWidth" value="720" min="300" max="1400" step="20" />
+              <label for="spacing">Espaciado</label>
+              <input type="number" id="spacing" value="50" min="0" max="200" step="5" />
             </div>
           </div>
           <div class="field">
@@ -118,6 +118,7 @@
               Subir imagen para esta letra
               <input type="file" id="singleGlyphUpload" accept="image/*,.svg" hidden />
             </label>
+            <button type="button" id="btnUndo" class="btn btn-outline">Deshacer (Ctrl+Z)</button>
             <button type="button" id="btnSaveGlyph" class="btn btn-primary full-width">
               Guardar glifo en "<span id="activeCharLabel">A</span>"
             </button>
@@ -169,7 +170,7 @@
           <div class="canvas-header">
             <div>
               <h2>Editando letra: <span id="editorCharTitle" class="accent-text">A</span></h2>
-              <p class="subtitle">Área de trabajo de 500 x 500 px — dibuja en negro sobre fondo blanco (o activa invertir si subes blanco sobre negro).</p>
+              <p class="subtitle">Apoya las letras en la línea base y llega hasta la línea de altura.</p>
             </div>
             <button type="button" id="btnApplyCurve" class="btn btn-secondary" title="Generar trazo de prueba">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -179,7 +180,11 @@
             </button>
           </div>
           <div class="canvas-wrap">
-            <canvas id="glyphCanvas" width="500" height="500"></canvas>
+            <div class="stage">
+              <canvas id="glyphCanvas" width="500" height="500"></canvas>
+              <div class="guide cap"><span>Altura</span></div>
+              <div class="guide base"><span>Línea base</span></div>
+            </div>
             <div id="curveGuide" class="curve-guide hidden" aria-hidden="true"></div>
           </div>
         </div>
