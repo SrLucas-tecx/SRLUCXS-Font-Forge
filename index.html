@@ -26,6 +26,7 @@
           <button type="button" class="swatch" data-accent="#a855f7" title="Violeta" aria-label="Violeta"></button>
           <button type="button" class="swatch" data-accent="#38bdf8" title="Cian" aria-label="Cian"></button>
         </div>
+        <button type="button" id="btnSaveFont" class="btn btn-secondary">Guardar tipografía</button>
         <button type="button" id="btnExportFont" class="btn btn-primary">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
@@ -56,13 +57,28 @@
               <input type="number" id="spacing" value="50" min="0" max="200" step="5" />
             </div>
           </div>
-          <div class="field">
-            <label for="traceThreshold">Umbral B/N (para imágenes): <span id="thresholdVal">128</span></label>
+          <div class="field range-field">
+            <label for="traceThreshold">Umbral B/N (para imágenes): <output id="thresholdVal" class="range-value" for="traceThreshold">128</output></label>
             <input type="range" id="traceThreshold" min="20" max="235" value="128" />
           </div>
           <div class="field checkbox-row">
             <input type="checkbox" id="invertColors" />
             <label for="invertColors">Invertir colores (letras blancas sobre fondo negro)</label>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2>Biblioteca de tipografías</h2>
+          <div class="field">
+            <label for="savedFontList">Tipografías guardadas</label>
+            <select id="savedFontList">
+              <option value="">Selecciona una tipografía...</option>
+            </select>
+          </div>
+          <div class="font-library-actions">
+            <button type="button" id="btnLoadSavedFont" class="btn btn-secondary" disabled>Cargar</button>
+            <button type="button" id="btnDownloadSavedFont" class="btn btn-secondary" disabled>Descargar .OTF</button>
+            <button type="button" id="btnDeleteSavedFont" class="btn btn-danger-ghost" disabled>Eliminar</button>
           </div>
         </section>
 
@@ -75,8 +91,8 @@
 
           <div id="panel-draw" class="tab-panel active">
             <p class="hint">Selecciona una letra en la cuadrícula derecha, dibújala aquí o sube su imagen (PNG/JPG/SVG).</p>
-            <div class="field">
-              <label for="brushSize">Grosor de trazo: <span id="brushVal">18</span>px</label>
+            <div class="field range-field">
+              <label for="brushSize">Grosor de trazo: <output id="brushVal" class="range-value" for="brushSize">18</output>px</label>
               <input type="range" id="brushSize" min="3" max="48" value="18" />
             </div>
             <div class="tool-buttons">
@@ -184,8 +200,16 @@
 
         <div class="glyph-grid-panel card">
           <div class="grid-header">
-            <h2>Glifos cargados (<span id="loadedCount">0</span>/<span id="totalCount">36</span>)</h2>
+            <h2>Glifos cargados (<span id="loadedCount">0</span>/<span id="totalCount">83</span>)</h2>
             <button type="button" id="btnResetAll" class="btn btn-danger-ghost">Vaciar todo</button>
+          </div>
+          <div class="glyph-filters" role="group" aria-label="Filtrar glifos por categoría">
+            <button type="button" class="glyph-filter active" data-glyph-filter="all" aria-pressed="true">Todos</button>
+            <button type="button" class="glyph-filter" data-glyph-filter="uppercase" aria-pressed="false">Mayúsculas</button>
+            <button type="button" class="glyph-filter" data-glyph-filter="lowercase" aria-pressed="false">Minúsculas</button>
+            <button type="button" class="glyph-filter" data-glyph-filter="accented" aria-pressed="false">Especiales con acento</button>
+            <button type="button" class="glyph-filter" data-glyph-filter="symbols" aria-pressed="false">Especiales sin acento</button>
+            <button type="button" class="glyph-filter" data-glyph-filter="numbers" aria-pressed="false">Números</button>
           </div>
           <div id="glyphGrid" class="glyph-grid"></div>
         </div>

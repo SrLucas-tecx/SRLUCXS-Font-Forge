@@ -15,13 +15,15 @@ Eres una IA que genera imágenes de un alfabeto. Un programa recortará cada ima
 9. Trazos y puntas suficientemente gruesos para no desaparecer. Evita detalles sueltos diminutos.
 10. Respeta el orden exacto, de izquierda a derecha y de arriba abajo. No repitas ni omitas caracteres.
 
-## Las tres hojas
+## Hojas de caracteres
 
 | Hoja | Columnas × filas | Tamaño sugerido | Orden de caracteres |
 |---|---|---|---|
-| Letras | 7 × 4 | 2100 × 1200 px | `ABCDEFGHIJKLMNOPQRSTUVWXYZ` (últimas 2 celdas vacías) |
+| Mayúsculas | 7 × 4 | 2100 × 1200 px | `ABCDEFGHIJKLMNOPQRSTUVWXYZ` (últimas 2 celdas vacías) |
+| Minúsculas | 7 × 4 | 2100 × 1200 px | `abcdefghijklmnopqrstuvwxyz` (últimas 2 celdas vacías) |
 | Números | 5 × 2 | 2000 × 800 px | `0123456789` |
-| Extras | 7 × 2 | 2100 × 600 px | `ÑÁÉÍÓÚÜ.,-!¡?¿` |
+| Especiales con acento | 7 × 2 | 2100 × 600 px | `ÑÁÉÍÓÚÜñáéíóúü` |
+| Especiales sin acento | 7 × 1 | 2100 × 300 px | `.,-!¡?¿` |
 
 ## Prompt para copiar
 
@@ -38,7 +40,7 @@ Misma altura, grosor y línea base en todos.
 Sin líneas, marcos, texto adicional, sombras, degradados ni marcas de agua.
 ```
 
-Para la segunda y tercera hoja, adjunta la primera y añade: "Usa exactamente el mismo estilo que esta imagen".
+Adjunta la primera hoja al generar las demás y añade: "Usa exactamente el mismo estilo que esta imagen".
 
 ## Para la persona: cómo cargarlas
 

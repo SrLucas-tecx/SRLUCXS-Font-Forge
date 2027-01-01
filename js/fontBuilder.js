@@ -78,7 +78,14 @@ window.FontBuilder = (function () {
       const path = trace(spacing - box.x1);
       const advanceWidth = Math.round(box.x2 - box.x1 + spacing * 2);
 
-      new Set([char, char.toLowerCase()]).forEach((c) => {
+      const alternateCase = char === char.toUpperCase() ? char.toLowerCase() : char.toUpperCase();
+      const characters = new Set([char]);
+      const alternateData = glyphsMap[alternateCase];
+      if (!alternateData || !Array.isArray(alternateData.paths) || !alternateData.paths.length) {
+        characters.add(alternateCase);
+      }
+
+      characters.forEach((c) => {
         const code = c.charCodeAt(0);
         const name = "uni" + code.toString(16).toUpperCase().padStart(4, "0");
         glyphs.push(new opentype.Glyph({ name, unicode: code, advanceWidth, path }));

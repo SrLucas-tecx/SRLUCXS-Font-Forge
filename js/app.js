@@ -1,10 +1,22 @@
 (function () {
-  const CHARS = "ABCDEFGHIJKLMNÑOPQRSTUVWXYZ0123456789ÁÉÍÓÚÜ.,-!¡?¿".split("");
+  const CHARS = "ABCDEFGHIJKLMNÑOPQRSTUVWXYZabcdefghijklmnñopqrstuvwxyz0123456789ÁÉÍÓÚÜáéíóúü.,-!¡?¿".split("");
+  const GLYPH_GROUPS = {
+    all: CHARS,
+    uppercase: "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split(""),
+    lowercase: "abcdefghijklmnopqrstuvwxyz".split(""),
+    accented: "ÑÁÉÍÓÚÜñáéíóúü".split(""),
+    symbols: ".,-!¡?¿".split(""),
+    numbers: "0123456789".split("")
+  };
   const history = [];
   const KEY = "fontforge-glyphs";
+  const FONT_DB_NAME = "fontforge-library";
+  const FONT_STORE_NAME = "fonts";
   let previewId = 0, previewFace;
+  let savedFontProjects = [];
   const state = {
     activeChar: "A",
+    glyphFilter: "all",
     tool: "pen",
     brushSize: 18,
     drawing: false,
@@ -28,12 +40,92 @@
   const brushInput = document.getElementById("brushSize");
   const brushVal = document.getElementById("brushVal");
   const curveGuide = document.getElementById("curveGuide");
+  const savedFontList = document.getElementById("savedFontList");
+  const loadSavedFontButton = document.getElementById("btnLoadSavedFont");
+  const downloadSavedFontButton = document.getElementById("btnDownloadSavedFont");
+  const deleteSavedFontButton = document.getElementById("btnDeleteSavedFont");
 
   totalCount.textContent = String(CHARS.length);
 
   function setStatus(msg) {
     statusMessage.textContent = msg;
   }
+
+  function updateRangeProgress(input) {
+    const min = Number(input.min) || 0;
+    const max = Number(input.max) || 100;
+    const value = Number(input.value);
+    const progress = ((value - min) / (max - min)) * 100;
+    input.style.setProperty("--range-progress", `${progress}%`);
+  }
+
+  function openFontLibrary() {
+    return new Promise((resolve, reject) => {
+      if (!window.indexedDB) {
+        reject(new Error("Este navegador no permite guardar la biblioteca local."));
+        return;
+      }
+
+      const request = window.indexedDB.open(FONT_DB_NAME, 1);
+      request.onupgradeneeded = () => {
+        request.result.createObjectStore(FONT_STORE_NAME, { keyPath: "id" });
+      };
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error || new Error("No se pudo abrir la biblioteca."));
+    });
+  }
+
+  async function accessFontLibrary(mode, operation) {
+    const database = await openFontLibrary();
+    return new Promise((resolve, reject) => {
+      const transaction = database.transaction(FONT_STORE_NAME, mode);
+      const request = operation(transaction.objectStore(FONT_STORE_NAME));
+
+      transaction.oncomplete = () => {
+        const result = request.result;
+        database.close();
+        resolve(result);
+      };
+      transaction.onerror = () => {
+        database.close();
+        reject(transaction.error || request.error || new Error("No se pudo actualizar la biblioteca."));
+      };
+      transaction.onabort = () => {
+        database.close();
+        reject(transaction.error || request.error || new Error("La operación de biblioteca fue cancelada."));
+      };
+    });
+  }
+
+  async function refreshSavedFonts(selectedId) {
+    savedFontProjects = await accessFontLibrary("readonly", (store) => store.getAll());
+    savedFontProjects.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    savedFontList.replaceChildren(new Option("Selecciona una tipografía...", ""));
+
+    savedFontProjects.forEach((project) => {
+      const option = document.createElement("option");
+      option.value = project.id;
+      option.textContent = `${project.fontName} (${new Date(project.updatedAt).toLocaleString()})`;
+      savedFontList.appendChild(option);
+    });
+
+    if (selectedId) savedFontList.value = selectedId;
+    updateSavedFontActions();
+  }
+
+  function getSelectedSavedFont() {
+    return savedFontProjects.find((project) => project.id === savedFontList.value);
+  }
+
+  function updateSavedFontActions() {
+    const hasSelection = Boolean(getSelectedSavedFont());
+    loadSavedFontButton.disabled = !hasSelection;
+    downloadSavedFontButton.disabled = !hasSelection;
+    deleteSavedFontButton.disabled = !hasSelection;
+  }
+
+  updateRangeProgress(thresholdInput);
+  updateRangeProgress(brushInput);
 
   function clearCanvas() {
     ctx.fillStyle = "#ffffff";
@@ -103,16 +195,16 @@
 
   function renderGrid() {
     glyphGrid.innerHTML = "";
-    let count = 0;
+    const visibleChars = GLYPH_GROUPS[state.glyphFilter];
+    const count = CHARS.filter((ch) => state.glyphs[ch]).length;
 
-    CHARS.forEach((ch) => {
+    visibleChars.forEach((ch) => {
       const cell = document.createElement("button");
       cell.type = "button";
       cell.className = "glyph-cell";
       if (ch === state.activeChar) cell.classList.add("active");
       if (state.glyphs[ch]) {
         cell.classList.add("has-data");
-        count++;
       }
 
       const thumb = document.createElement("div");
@@ -125,7 +217,7 @@
       } else {
         const empty = document.createElement("span");
         empty.className = "glyph-thumb-empty";
-        empty.textContent = ch;
+        empty.textContent = state.glyphs[ch] ? ch : "null";
         thumb.appendChild(empty);
       }
 
@@ -154,13 +246,48 @@
     };
   }
 
+  async function saveFontProject() {
+    if (!Object.keys(state.glyphs).length) {
+      setStatus("Guarda al menos un glifo antes de guardar la tipografía.");
+      return;
+    }
+
+    const fontName = document.getElementById("fontName").value.trim() || "Tipografía sin nombre";
+    try {
+      const fontStyle = document.getElementById("fontStyle").value.trim() || "Regular";
+      const spacing = Number(document.getElementById("spacing").value) || 0;
+      const fontData = window.FontBuilder.buildFont({
+        familyName: fontName,
+        styleName: fontStyle,
+        spacing,
+        glyphsMap: state.glyphs
+      }).toArrayBuffer();
+      const project = {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+        fontName,
+        fontStyle,
+        spacing,
+        glyphs: state.glyphs,
+        fontData,
+        updatedAt: new Date().toISOString()
+      };
+
+      await accessFontLibrary("readwrite", (store) => store.put(project));
+      await refreshSavedFonts(project.id);
+      setStatus(`Proyecto y archivo .OTF de "${fontName}" guardados en la biblioteca.`);
+    } catch (err) {
+      setStatus("No se pudo guardar la tipografía: " + err.message);
+    }
+  }
+
   // Vista previa con la fuente real, con el mismo espaciado que el .OTF
   async function renderPreview() {
     const id = ++previewId;
-    previewStage.replaceChildren(...[...previewText.value.toUpperCase()].map((ch) => {
+    previewStage.replaceChildren(...[...previewText.value].map((ch) => {
       const s = document.createElement("span");
       s.textContent = ch;
-      if (ch !== " " && !state.glyphs[ch]) s.className = "missing";
+      const alternateCase = ch === ch.toUpperCase() ? ch.toLowerCase() : ch.toUpperCase();
+      if (ch !== " " && !state.glyphs[ch] && !state.glyphs[alternateCase]) s.className = "missing";
       return s;
     }));
     if (!Object.keys(state.glyphs).length) return;
@@ -260,7 +387,7 @@
   function loadSheetImage(file) {
     const cols = Math.max(1, Number(document.getElementById("sheetCols").value) || 7);
     const rows = Math.max(1, Number(document.getElementById("sheetRows").value) || 4);
-    const order = (document.getElementById("sheetOrder").value || "").toUpperCase();
+    const order = document.getElementById("sheetOrder").value || "";
 
     const reader = new FileReader();
     reader.onload = (e) => {
@@ -342,10 +469,12 @@
   brushInput.addEventListener("input", () => {
     state.brushSize = Number(brushInput.value);
     brushVal.textContent = brushInput.value;
+    updateRangeProgress(brushInput);
   });
 
   thresholdInput.addEventListener("input", () => {
     thresholdVal.textContent = thresholdInput.value;
+    updateRangeProgress(thresholdInput);
   });
 
   previewText.addEventListener("input", renderPreview);
@@ -368,6 +497,73 @@
     clearCanvas();
     renderGrid();
     setStatus("Se vaciaron todos los glifos.");
+  });
+
+  document.getElementById("btnSaveFont").addEventListener("click", saveFontProject);
+
+  savedFontList.addEventListener("change", updateSavedFontActions);
+
+  loadSavedFontButton.addEventListener("click", () => {
+    const project = getSelectedSavedFont();
+    if (!project) return;
+
+    state.glyphs = project.glyphs;
+    document.getElementById("fontName").value = project.fontName;
+    document.getElementById("fontStyle").value = project.fontStyle;
+    document.getElementById("spacing").value = project.spacing;
+    state.glyphFilter = "all";
+    document.querySelectorAll(".glyph-filter").forEach((button) => {
+      const isActive = button.dataset.glyphFilter === "all";
+      button.classList.toggle("active", isActive);
+      button.setAttribute("aria-pressed", String(isActive));
+    });
+    selectChar(CHARS.find((ch) => state.glyphs[ch]) || "A");
+    setStatus(`Tipografía "${project.fontName}" cargada.`);
+  });
+
+  downloadSavedFontButton.addEventListener("click", () => {
+    const project = getSelectedSavedFont();
+    if (!project) return;
+
+    try {
+      const filename = project.fontName
+        .replace(/[<>:"/\\|?*\u0000-\u001f]/g, "_")
+        .trim() || "tipografia";
+      const objectUrl = URL.createObjectURL(new Blob([project.fontData], { type: "font/otf" }));
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = `${filename}.otf`;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+      setStatus(`Archivo .OTF de "${project.fontName}" descargado.`);
+    } catch (err) {
+      setStatus("No se pudo generar el .OTF: " + err.message);
+    }
+  });
+
+  deleteSavedFontButton.addEventListener("click", async () => {
+    const project = getSelectedSavedFont();
+    if (!project || !confirm(`¿Eliminar "${project.fontName}" de la biblioteca?`)) return;
+
+    try {
+      await accessFontLibrary("readwrite", (store) => store.delete(project.id));
+      await refreshSavedFonts();
+      setStatus(`Tipografía "${project.fontName}" eliminada de la biblioteca.`);
+    } catch (err) {
+      setStatus("No se pudo eliminar la tipografía: " + err.message);
+    }
+  });
+
+  document.querySelectorAll(".glyph-filter").forEach((button) => {
+    button.addEventListener("click", () => {
+      state.glyphFilter = button.dataset.glyphFilter;
+      document.querySelectorAll(".glyph-filter").forEach((filterButton) => {
+        const isActive = filterButton === button;
+        filterButton.classList.toggle("active", isActive);
+        filterButton.setAttribute("aria-pressed", String(isActive));
+      });
+      renderGrid();
+    });
   });
 
   document.getElementById("btnExportFont").addEventListener("click", () => {
@@ -418,5 +614,6 @@
 
   // Inicialización
   try { state.glyphs = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (_) {}
+  refreshSavedFonts().catch((err) => setStatus("No se pudo cargar la biblioteca: " + err.message));
   selectChar("A");
 })();
