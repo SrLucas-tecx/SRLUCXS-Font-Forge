@@ -8,8 +8,10 @@
     symbols: ".,-!¡?¿".split(""),
     numbers: "0123456789".split("")
   };
+  const CANVAS_RESOLUTIONS = [256, 500, 768, 1024];
   const history = [];
   const KEY = "fontforge-glyphs";
+  const CANVAS_SIZE_KEY = "fontforge-canvas-size";
   const FONT_DB_NAME = "fontforge-library";
   const FONT_STORE_NAME = "fonts";
   let previewId = 0, previewFace;
@@ -20,12 +22,59 @@
     tool: "pen",
     brushSize: 18,
     drawing: false,
+    importedGlyph: null,
     glyphs: {}
   };
+  const AI_GUIDE_MARKDOWN = `# Crear tu tipografía con ayuda de IA
+
+Esta aplicación no se conecta directamente a servicios de inteligencia artificial. Puedes usar una herramienta de IA externa para preparar una hoja de caracteres y luego importarla aquí.
+
+## Caracteres e idiomas disponibles
+
+La cuadrícula contiene **83 glifos**. Los filtros organizan los caracteres; no cambian el estilo visual de la tipografía:
+
+- **Mayúsculas:** A-Z.
+- **Minúsculas:** a-z.
+- **Especiales con acento:** Ñ, ñ, Á, É, Í, Ó, Ú, Ü y sus versiones minúsculas.
+- **Especiales sin acento:** punto, coma, guion, signos de exclamación y signos de interrogación (incluidos ¡ y ¿).
+- **Números:** 0-9.
+
+El conjunto permite escribir en **español** (incluye Ñ, vocales acentuadas, Ü y signos ¿¡) y en **inglés básico** (A-Z). Esta versión tiene la interfaz en español y no ofrece un selector de idioma. No incluye todos los caracteres de otros idiomas, por ejemplo ç, å o ß.
+
+Para crear una hoja con otros grupos, define las columnas, filas y el orden exacto de caracteres en **Hoja A-Z**. La aplicación asigna cada celda según ese orden; no detecta qué letra hay en la imagen.
+
+## 1. Prepara una hoja de letras
+
+- Pide una imagen limpia con una cuadrícula exacta de **7 columnas y 4 filas**.
+- Para el estándar A-Z, coloca las letras de izquierda a derecha y de arriba abajo: ABCDEFG / HIJKLMN / OPQRSTU / VWXYZ. Deja vacías las dos últimas celdas.
+- Usa una sola letra centrada por celda, de tamaño parecido y sin texto adicional, marcos ni adornos.
+- Elige alto contraste y fondo uniforme. La aplicación divide la imagen en partes iguales; no reconoce letras con OCR.
+- Revisa cuidadosamente la imagen generada: las IA pueden deformar, repetir o cambiar caracteres.
+
+## Prompt sugerido
+
+Genera una hoja de referencia tipográfica en blanco y negro con exactamente 7 columnas y 4 filas. Coloca las letras mayúsculas A-Z, en orden de lectura de izquierda a derecha y de arriba abajo: primera fila A-G, segunda H-N, tercera O-U y cuarta V-Z; deja vacías las dos últimas celdas. Una sola letra centrada por celda, trazos negros sobre fondo blanco, tamaño uniforme, cuadrícula regular. No agregues bordes, etiquetas, números, sombras ni otros símbolos.
+
+## 2. Importa la hoja
+
+1. Abre la pestaña **Hoja A-Z**.
+2. Usa **Restablecer estándar A-Z (7 × 4)** para cargar la configuración estándar.
+3. Selecciona la imagen generada. Si las letras son blancas sobre fondo negro, activa **Invertir colores al importar** antes de cargarla.
+4. La hoja se recorta y se guarda automáticamente. Revisa los glifos en la cuadrícula; las celdas vacías o ilegibles no generan glifos.
+
+## 3. Corrige caracteres individuales
+
+Selecciona el glifo que quieras corregir y usa **Dibujar / Subir letra**. Al subir una imagen individual, revisa la vista previa en el lienzo, ajusta el umbral o la inversión y pulsa **Guardar glifo** para confirmar.
+
+## 4. Guarda y exporta
+
+Usa **Guardar tipografía** para conservar el proyecto en la biblioteca local del navegador. Después pulsa **Exportar .OTF** para descargar la fuente. La aplicación procesa las imágenes en el navegador; no envía tus archivos a un servicio de IA.
+`;
 
   // Referencias del DOM
   const canvas = document.getElementById("glyphCanvas");
   const ctx = canvas.getContext("2d");
+  const canvasResolution = document.getElementById("canvasResolution");
   const glyphGrid = document.getElementById("glyphGrid");
   const activeCharLabel = document.getElementById("activeCharLabel");
   const editorCharTitle = document.getElementById("editorCharTitle");
@@ -40,6 +89,8 @@
   const brushInput = document.getElementById("brushSize");
   const brushVal = document.getElementById("brushVal");
   const curveGuide = document.getElementById("curveGuide");
+  const prevCharButton = document.getElementById("btnPrevChar");
+  const nextCharButton = document.getElementById("btnNextChar");
   const savedFontList = document.getElementById("savedFontList");
   const loadSavedFontButton = document.getElementById("btnLoadSavedFont");
   const downloadSavedFontButton = document.getElementById("btnDownloadSavedFont");
@@ -51,12 +102,113 @@
     statusMessage.textContent = msg;
   }
 
+  function escapeHtml(text) {
+    return text.replace(/[&<>"']/g, (character) => ({
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      "\"": "&quot;",
+      "'": "&#39;"
+    })[character]);
+  }
+
+  function renderGuideMarkdown(markdown) {
+    const blocks = [];
+    const paragraph = [];
+    let listTag = "";
+
+    function flushParagraph() {
+      if (!paragraph.length) return;
+      const text = paragraph.map(escapeHtml).join(" ");
+      blocks.push(`<p>${text.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")}</p>`);
+      paragraph.length = 0;
+    }
+
+    function closeList() {
+      if (!listTag) return;
+      blocks.push(`</${listTag}>`);
+      listTag = "";
+    }
+
+    markdown.split("\n").forEach((line) => {
+      const heading = /^(#{1,3})\s+(.+)$/.exec(line);
+      const unorderedItem = /^\s*-\s+(.+)$/.exec(line);
+      const orderedItem = /^\s*\d+\.\s+(.+)$/.exec(line);
+
+      if (!line.trim()) {
+        flushParagraph();
+        closeList();
+      } else if (heading) {
+        flushParagraph();
+        closeList();
+        const level = heading[1].length;
+        blocks.push(`<h${level}>${escapeHtml(heading[2])}</h${level}>`);
+      } else if (unorderedItem || orderedItem) {
+        flushParagraph();
+        const nextListTag = unorderedItem ? "ul" : "ol";
+        if (listTag !== nextListTag) {
+          closeList();
+          listTag = nextListTag;
+          blocks.push(`<${listTag}>`);
+        }
+        const itemText = escapeHtml((unorderedItem || orderedItem)[1])
+          .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+        blocks.push(`<li>${itemText}</li>`);
+      } else {
+        closeList();
+        paragraph.push(line.trim());
+      }
+    });
+
+    flushParagraph();
+    closeList();
+    return blocks.join("");
+  }
+
   function updateRangeProgress(input) {
     const min = Number(input.min) || 0;
     const max = Number(input.max) || 100;
     const value = Number(input.value);
     const progress = ((value - min) / (max - min)) * 100;
     input.style.setProperty("--range-progress", `${progress}%`);
+  }
+
+  function setCanvasResolution(size, persist) {
+    if (!CANVAS_RESOLUTIONS.includes(size)) {
+      setStatus("Selecciona una resolución disponible.");
+      return;
+    }
+
+    if (canvas.width !== size || canvas.height !== size) {
+      const previousCanvas = document.createElement("canvas");
+      previousCanvas.width = canvas.width;
+      previousCanvas.height = canvas.height;
+      previousCanvas.getContext("2d").drawImage(canvas, 0, 0);
+
+      canvas.width = size;
+      canvas.height = size;
+      ctx.drawImage(previousCanvas, 0, 0, size, size);
+      history.length = 0;
+    }
+
+    canvasResolution.value = String(size);
+
+    if (persist) {
+      try {
+        localStorage.setItem(CANVAS_SIZE_KEY, String(size));
+      } catch (err) {
+        setStatus("No se pudo guardar la resolución elegida: " + err.message);
+      }
+    }
+  }
+
+  function restoreCanvasResolution() {
+    try {
+      const savedSize = Number(localStorage.getItem(CANVAS_SIZE_KEY));
+      if (CANVAS_RESOLUTIONS.includes(savedSize)) setCanvasResolution(savedSize, false);
+    } catch (err) {
+      setStatus("No se pudo cargar la resolución guardada: " + err.message);
+    }
   }
 
   function openFontLibrary() {
@@ -146,6 +298,7 @@
 
   function startDraw(evt) {
     evt.preventDefault();
+    state.importedGlyph = null;
     history.push(ctx.getImageData(0, 0, canvas.width, canvas.height));
     if (history.length > 30) history.shift();
     state.drawing = true;
@@ -174,7 +327,11 @@
   }
 
   function selectChar(ch) {
+    state.importedGlyph = null;
     state.activeChar = ch;
+    const charIndex = CHARS.indexOf(ch);
+    prevCharButton.disabled = charIndex <= 0;
+    nextCharButton.disabled = charIndex === CHARS.length - 1;
     history.length = 0;
     activeCharLabel.textContent = ch;
     editorCharTitle.textContent = ch;
@@ -191,6 +348,17 @@
     }
 
     renderGrid();
+  }
+
+  function navigateCharacter(direction) {
+    const charIndex = CHARS.indexOf(state.activeChar);
+    const nextChar = CHARS[charIndex + direction];
+    if (!nextChar) return;
+
+    if (!GLYPH_GROUPS[state.glyphFilter].includes(nextChar)) {
+      setGlyphFilter("all");
+    }
+    selectChar(nextChar);
   }
 
   function renderGrid() {
@@ -237,6 +405,16 @@
     renderPreview();
   }
 
+  function setGlyphFilter(filter) {
+    state.glyphFilter = filter;
+    document.querySelectorAll(".glyph-filter").forEach((button) => {
+      const isActive = button.dataset.glyphFilter === filter;
+      button.classList.toggle("active", isActive);
+      button.setAttribute("aria-pressed", String(isActive));
+    });
+    renderGrid();
+  }
+
   function fontOptions() {
     return {
       familyName: document.getElementById("fontName").value.trim(),
@@ -267,6 +445,7 @@
         fontName,
         fontStyle,
         spacing,
+        canvasResolution: canvas.width,
         glyphs: state.glyphs,
         fontData,
         updatedAt: new Date().toISOString()
@@ -343,6 +522,27 @@
     c.drawImage(copy, x0, y0, bw, bh, (w - bw * k) / 2, h * 0.8 - bh * k, bw * k, bh * k);
   }
 
+  function renderImportedGlyphPreview() {
+    const imported = state.importedGlyph;
+    if (!imported) return;
+
+    try {
+      drawSource(ctx, canvas, imported.image, 0, 0, imported.image.width, imported.image.height);
+      fitToGuides(canvas, imported.character);
+      const preview = window.GlyphVectorizer.preprocessCanvas(
+        canvas,
+        Number(thresholdInput.value),
+        false
+      );
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(preview, 0, 0);
+      history.length = 0;
+      setStatus(`Vista previa de "${imported.character}" lista. Ajusta los controles y pulsa Guardar glifo.`);
+    } catch (err) {
+      setStatus("No se pudo actualizar la vista previa: " + err.message);
+    }
+  }
+
   function undo() {
     const last = history.pop();
     if (last) ctx.putImageData(last, 0, 0);
@@ -360,6 +560,7 @@
         return;
       }
       state.glyphs[state.activeChar] = result;
+      state.importedGlyph = null;
       setStatus(`Glifo "${state.activeChar}" guardado (${result.paths.length} trazos vectoriales).`);
       const next = CHARS.slice(CHARS.indexOf(state.activeChar) + 1).find((c) => !state.glyphs[c]);
       if (next) selectChar(next);
@@ -370,21 +571,30 @@
   }
 
   function loadSingleImage(file) {
+    const character = state.activeChar;
+    state.importedGlyph = null;
+    setStatus(`Cargando imagen para "${character}"...`);
     const reader = new FileReader();
     reader.onload = (e) => {
       const img = new Image();
       img.onload = () => {
+        if (state.activeChar !== character) {
+          setStatus(`La letra activa cambió; vuelve a cargar la imagen para "${state.activeChar}".`);
+          return;
+        }
         history.length = 0;
-        drawSource(ctx, canvas, img, 0, 0, img.width, img.height);
-        fitToGuides(canvas, state.activeChar);
-        saveCurrentGlyph();
+        state.importedGlyph = { image: img, character };
+        renderImportedGlyphPreview();
       };
+      img.onerror = () => setStatus("No se pudo abrir la imagen seleccionada.");
       img.src = e.target.result;
     };
+    reader.onerror = () => setStatus("No se pudo leer el archivo de imagen.");
     reader.readAsDataURL(file);
   }
 
   function loadSheetImage(file) {
+    state.importedGlyph = null;
     const cols = Math.max(1, Number(document.getElementById("sheetCols").value) || 7);
     const rows = Math.max(1, Number(document.getElementById("sheetRows").value) || 4);
     const order = document.getElementById("sheetOrder").value || "";
@@ -457,6 +667,7 @@
   });
 
   document.getElementById("btnClearCanvas").addEventListener("click", () => {
+    state.importedGlyph = null;
     history.push(ctx.getImageData(0, 0, canvas.width, canvas.height));
     clearCanvas();
   });
@@ -465,6 +676,13 @@
   document.getElementById("btnApplyCurve").addEventListener("click", () => {
     curveGuide.classList.toggle("hidden");
   });
+
+  canvasResolution.addEventListener("change", () => {
+    setCanvasResolution(Number(canvasResolution.value), true);
+  });
+
+  prevCharButton.addEventListener("click", () => navigateCharacter(-1));
+  nextCharButton.addEventListener("click", () => navigateCharacter(1));
 
   brushInput.addEventListener("input", () => {
     state.brushSize = Number(brushInput.value);
@@ -475,7 +693,10 @@
   thresholdInput.addEventListener("input", () => {
     thresholdVal.textContent = thresholdInput.value;
     updateRangeProgress(thresholdInput);
+    renderImportedGlyphPreview();
   });
+
+  invertColors.addEventListener("change", renderImportedGlyphPreview);
 
   previewText.addEventListener("input", renderPreview);
 
@@ -491,15 +712,49 @@
     e.target.value = "";
   });
 
+  document.getElementById("btnStandardSheet").addEventListener("click", () => {
+    document.getElementById("sheetCols").value = "7";
+    document.getElementById("sheetRows").value = "4";
+    document.getElementById("sheetOrder").value = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    setStatus("Estándar A-Z aplicado: 7 columnas, 4 filas y letras de la A a la Z.");
+  });
+
   document.getElementById("btnResetAll").addEventListener("click", () => {
     if (!confirm("¿Borrar todos los glifos? No se puede deshacer.")) return;
     state.glyphs = {};
+    state.importedGlyph = null;
     clearCanvas();
     renderGrid();
     setStatus("Se vaciaron todos los glifos.");
   });
 
   document.getElementById("btnSaveFont").addEventListener("click", saveFontProject);
+
+  const aiGuideDialog = document.getElementById("aiGuideDialog");
+  const aiGuidePreview = document.getElementById("aiGuidePreview");
+  document.getElementById("btnAiGuide").addEventListener("click", () => {
+    aiGuidePreview.innerHTML = renderGuideMarkdown(AI_GUIDE_MARKDOWN);
+    aiGuideDialog.showModal();
+  });
+  document.getElementById("btnCloseAiGuide").addEventListener("click", () => aiGuideDialog.close());
+  aiGuideDialog.addEventListener("click", (event) => {
+    if (event.target === aiGuideDialog) aiGuideDialog.close();
+  });
+  document.getElementById("btnDownloadAiGuide").addEventListener("click", () => {
+    try {
+      const objectUrl = URL.createObjectURL(
+        new Blob([AI_GUIDE_MARKDOWN], { type: "text/markdown;charset=utf-8" })
+      );
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = "GUIA_USO_CON_IA.md";
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+      setStatus("Se inició la descarga de la guía Markdown.");
+    } catch (err) {
+      setStatus("No se pudo descargar la guía: " + err.message);
+    }
+  });
 
   savedFontList.addEventListener("change", updateSavedFontActions);
 
@@ -511,12 +766,10 @@
     document.getElementById("fontName").value = project.fontName;
     document.getElementById("fontStyle").value = project.fontStyle;
     document.getElementById("spacing").value = project.spacing;
-    state.glyphFilter = "all";
-    document.querySelectorAll(".glyph-filter").forEach((button) => {
-      const isActive = button.dataset.glyphFilter === "all";
-      button.classList.toggle("active", isActive);
-      button.setAttribute("aria-pressed", String(isActive));
-    });
+    if (CANVAS_RESOLUTIONS.includes(project.canvasResolution)) {
+      setCanvasResolution(project.canvasResolution, true);
+    }
+    setGlyphFilter("all");
     selectChar(CHARS.find((ch) => state.glyphs[ch]) || "A");
     setStatus(`Tipografía "${project.fontName}" cargada.`);
   });
@@ -556,13 +809,7 @@
 
   document.querySelectorAll(".glyph-filter").forEach((button) => {
     button.addEventListener("click", () => {
-      state.glyphFilter = button.dataset.glyphFilter;
-      document.querySelectorAll(".glyph-filter").forEach((filterButton) => {
-        const isActive = filterButton === button;
-        filterButton.classList.toggle("active", isActive);
-        filterButton.setAttribute("aria-pressed", String(isActive));
-      });
-      renderGrid();
+      setGlyphFilter(button.dataset.glyphFilter);
     });
   });
 
@@ -614,6 +861,7 @@
 
   // Inicialización
   try { state.glyphs = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (_) {}
+  restoreCanvasResolution();
   refreshSavedFonts().catch((err) => setStatus("No se pudo cargar la biblioteca: " + err.message));
   selectChar("A");
 })();

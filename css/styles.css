@@ -24,6 +24,35 @@ body {
   min-height: 100vh;
 }
 
+html {
+  scrollbar-color: #71717a var(--bg);
+  scrollbar-width: thin;
+}
+
+html::-webkit-scrollbar,
+.guide-preview::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+html::-webkit-scrollbar-track,
+.guide-preview::-webkit-scrollbar-track {
+  background: var(--surface-2);
+  border-radius: 999px;
+}
+
+html::-webkit-scrollbar-thumb,
+.guide-preview::-webkit-scrollbar-thumb {
+  background: #71717a;
+  border: 2px solid var(--surface-2);
+  border-radius: 999px;
+}
+
+html::-webkit-scrollbar-thumb:hover,
+.guide-preview::-webkit-scrollbar-thumb:hover {
+  background: var(--accent);
+}
+
 .app-shell {
   max-width: 1440px;
   margin: 0 auto;
@@ -102,24 +131,6 @@ body {
 .swatch.active {
   border-color: #fff;
   box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.25);
-}
-
-.workspace {
-  display: grid;
-  grid-template-columns: 360px 1fr;
-  gap: 20px;
-}
-
-@media (max-width: 980px) {
-  .workspace {
-    grid-template-columns: 1fr;
-  }
-}
-
-.sidebar {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
 }
 
 .card {
@@ -267,6 +278,97 @@ input[type="range"]:focus-visible {
   accent-color: var(--accent);
 }
 
+.threshold-control {
+  margin-bottom: 16px;
+}
+
+.threshold-control label {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.control-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.74rem;
+  line-height: 1.4;
+}
+
+.invert-option {
+  position: relative;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.invert-option:hover {
+  border-color: var(--accent);
+}
+
+.invert-option input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+}
+
+.invert-option label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.invert-switch {
+  position: relative;
+  flex: 0 0 42px;
+  height: 24px;
+  border-radius: 999px;
+  background: #3f3f46;
+  transition: background 0.15s ease;
+}
+
+.invert-switch::after {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #ffffff;
+  content: "";
+  transition: transform 0.15s ease;
+}
+
+.invert-option input:checked + label .invert-switch {
+  background: var(--accent);
+}
+
+.invert-option input:checked + label .invert-switch::after {
+  transform: translateX(18px);
+}
+
+.invert-option input:focus-visible + label .invert-switch {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.invert-copy {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.invert-title {
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
 .tabs {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -376,12 +478,6 @@ input[type="range"]:focus-visible {
   width: 100%;
 }
 
-.editor-area {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
 .canvas-header,
 .grid-header {
   display: flex;
@@ -389,6 +485,72 @@ input[type="range"]:focus-visible {
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 12px;
+}
+
+.canvas-header {
+  flex-wrap: wrap;
+}
+
+.canvas-panel {
+  align-self: start;
+}
+
+.canvas-header-actions,
+.canvas-resolution-control {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.canvas-header-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.canvas-resolution-control label {
+  color: var(--muted);
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+.canvas-resolution-control select {
+  width: 170px;
+}
+
+.mode-panel .tabs,
+.mode-panel .tab-panel {
+  max-width: 720px;
+}
+
+.mode-panel {
+  margin-top: 18px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}
+
+.mode-panel h2 {
+  margin-bottom: 12px;
+  font-size: 0.95rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.canvas-title-controls,
+.glyph-navigation {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.glyph-nav-button {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+}
+
+.glyph-nav-button svg {
+  width: 18px;
+  height: 18px;
 }
 
 .accent-text {
@@ -578,5 +740,101 @@ input[type="range"]:focus-visible {
 .preview-stage { display: block; font-size: 46px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
 .preview-stage .missing { opacity: 0.25; }
 .btn:focus-visible, .glyph-cell:focus-visible, .glyph-filter:focus-visible, .swatch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-@media (min-width: 981px) { .editor-area { align-self: start; } }
-@media (max-width: 980px) { .editor-area { order: -1; } }
+
+.guide-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(760px, calc(100vw - 32px));
+  max-height: min(86vh, 900px);
+  padding: 0;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.guide-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.guide-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.76);
+}
+
+.guide-dialog-header,
+.guide-dialog-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px;
+}
+
+.guide-dialog-header {
+  border-bottom: 1px solid var(--border);
+}
+
+.guide-dialog-header h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.guide-dialog-footer {
+  justify-content: flex-end;
+  border-top: 1px solid var(--border);
+}
+
+.guide-preview {
+  overflow-y: auto;
+  padding: 20px;
+}
+
+.guide-preview h1,
+.guide-preview h2,
+.guide-preview h3 {
+  margin: 0 0 10px;
+  line-height: 1.3;
+}
+
+.guide-preview h1 { font-size: 1.35rem; }
+.guide-preview h2 { font-size: 1.12rem; }
+.guide-preview h3 { font-size: 0.98rem; }
+
+.guide-preview p,
+.guide-preview ul,
+.guide-preview ol,
+.guide-preview pre {
+  margin: 0 0 14px;
+}
+
+.guide-preview ul,
+.guide-preview ol {
+  padding-left: 24px;
+}
+
+.guide-preview li + li {
+  margin-top: 5px;
+}
+
+.guide-preview code,
+.guide-preview pre {
+  background: var(--surface-2);
+  border-radius: 6px;
+}
+
+.guide-preview code {
+  padding: 2px 5px;
+}
+
+.guide-preview pre {
+  overflow-x: auto;
+  padding: 12px;
+  white-space: pre-wrap;
+}
+
+.guide-preview pre code {
+  padding: 0;
+  background: transparent;
+}

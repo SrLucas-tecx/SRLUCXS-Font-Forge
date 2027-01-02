@@ -6,6 +6,7 @@
   <title>SRLUCXS Font Forge</title>
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="assets/brand-mark.svg" />
+  <link rel="stylesheet" href="css/tailwind.css" />
   <link rel="stylesheet" href="css/styles.css" />
   <!-- Librerías vía CDN para vectorización y compilación OTF/TTF en el navegador -->
   <script src="https://cdn.jsdelivr.net/npm/opentype.js@1.3.4/dist/opentype.min.js"></script>
@@ -26,6 +27,9 @@
           <button type="button" class="swatch" data-accent="#a855f7" title="Violeta" aria-label="Violeta"></button>
           <button type="button" class="swatch" data-accent="#38bdf8" title="Cian" aria-label="Cian"></button>
         </div>
+        <button type="button" id="btnAiGuide" class="btn btn-secondary" aria-haspopup="dialog" aria-controls="aiGuideDialog" title="Previsualizar y descargar la guía Markdown de uso con IA">
+          Guía IA
+        </button>
         <button type="button" id="btnSaveFont" class="btn btn-secondary">Guardar tipografía</button>
         <button type="button" id="btnExportFont" class="btn btn-primary">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -38,59 +42,63 @@
       </div>
     </header>
 
-    <main class="workspace">
-      <!-- Panel izquierdo: Configuración y herramientas -->
-      <aside class="sidebar">
-        <section class="card">
-          <h2>Metadatos de la fuente</h2>
-          <div class="field">
-            <label for="fontName">Nombre de la fuente</label>
-            <input type="text" id="fontName" value="SRLUCXS Metal" placeholder="Ej. SRLUCXS Metal" />
-          </div>
-          <div class="field-row">
-            <div class="field">
-              <label for="fontStyle">Estilo</label>
-              <input type="text" id="fontStyle" value="Regular" />
+    <main class="dashboard-grid grid grid-cols-1 gap-5 md:grid-cols-12">
+      <section class="canvas-panel card md:col-span-5">
+        <div class="canvas-header">
+          <div>
+            <div class="canvas-title-controls">
+              <h2>Editando letra: <span id="editorCharTitle" class="accent-text">A</span></h2>
+              <div class="glyph-navigation" role="group" aria-label="Cambiar letra">
+                <button type="button" id="btnPrevChar" class="btn btn-secondary glyph-nav-button" aria-label="Letra anterior" title="Letra anterior" disabled>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path d="m15 18-6-6 6-6" />
+                  </svg>
+                </button>
+                <button type="button" id="btnNextChar" class="btn btn-secondary glyph-nav-button" aria-label="Letra siguiente" title="Letra siguiente">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path d="m9 18 6-6-6-6" />
+                  </svg>
+                </button>
+              </div>
             </div>
-            <div class="field">
-              <label for="spacing">Espaciado</label>
-              <input type="number" id="spacing" value="50" min="0" max="200" step="5" />
+            <p class="subtitle">Apoya las letras en la línea base y llega hasta la línea de altura.</p>
+          </div>
+          <div class="canvas-header-actions">
+            <div class="canvas-resolution-control">
+              <label for="canvasResolution">Resolución</label>
+              <select id="canvasResolution">
+                <option value="256">256 × 256 px</option>
+                <option value="500" selected>500 × 500 px</option>
+                <option value="768">768 × 768 px</option>
+                <option value="1024">1024 × 1024 px</option>
+              </select>
             </div>
+            <button type="button" id="btnApplyCurve" class="btn btn-secondary" title="Generar trazo de prueba">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M4 18c4-12 12-12 16 0" />
+              </svg>
+              Guía curva
+            </button>
           </div>
-          <div class="field range-field">
-            <label for="traceThreshold">Umbral B/N (para imágenes): <output id="thresholdVal" class="range-value" for="traceThreshold">128</output></label>
-            <input type="range" id="traceThreshold" min="20" max="235" value="128" />
+        </div>
+        <div class="canvas-wrap">
+          <div class="stage">
+            <canvas id="glyphCanvas" width="500" height="500"></canvas>
+            <div class="guide cap"><span>Altura</span></div>
+            <div class="guide base"><span>Línea base</span></div>
           </div>
-          <div class="field checkbox-row">
-            <input type="checkbox" id="invertColors" />
-            <label for="invertColors">Invertir colores (letras blancas sobre fondo negro)</label>
-          </div>
-        </section>
+          <div id="curveGuide" class="curve-guide hidden" aria-hidden="true"></div>
+        </div>
 
-        <section class="card">
-          <h2>Biblioteca de tipografías</h2>
-          <div class="field">
-            <label for="savedFontList">Tipografías guardadas</label>
-            <select id="savedFontList">
-              <option value="">Selecciona una tipografía...</option>
-            </select>
-          </div>
-          <div class="font-library-actions">
-            <button type="button" id="btnLoadSavedFont" class="btn btn-secondary" disabled>Cargar</button>
-            <button type="button" id="btnDownloadSavedFont" class="btn btn-secondary" disabled>Descargar .OTF</button>
-            <button type="button" id="btnDeleteSavedFont" class="btn btn-danger-ghost" disabled>Eliminar</button>
-          </div>
-        </section>
-
-        <section class="card">
-          <h2>Modo de carga</h2>
+        <section class="mode-panel" aria-labelledby="modeTitle">
+          <h2 id="modeTitle">Modo de carga</h2>
           <div class="tabs">
             <button type="button" class="tab active" data-tab="draw">Dibujar / Subir letra</button>
             <button type="button" class="tab" data-tab="sheet">Hoja A-Z</button>
           </div>
 
           <div id="panel-draw" class="tab-panel active">
-            <p class="hint">Selecciona una letra en la cuadrícula derecha, dibújala aquí o sube su imagen (PNG/JPG/SVG).</p>
+            <p class="hint">Selecciona una letra en la cuadrícula, dibújala aquí o sube su imagen (PNG/JPG/SVG).</p>
             <div class="field range-field">
               <label for="brushSize">Grosor de trazo: <output id="brushVal" class="range-value" for="brushSize">18</output>px</label>
               <input type="range" id="brushSize" min="3" max="48" value="18" />
@@ -134,7 +142,7 @@
           </div>
 
           <div id="panel-sheet" class="tab-panel">
-            <p class="hint">Sube una imagen con el abecedario en cuadrícula (como la hoja de referencia A-Z). Se recortará automáticamente por filas y columnas.</p>
+            <p class="hint">Sube una imagen con caracteres en cuadrícula. Se recortará automáticamente por filas y columnas.</p>
             <div class="field-row">
               <div class="field">
                 <label for="sheetCols">Columnas</label>
@@ -149,6 +157,9 @@
               <label for="sheetOrder">Orden de caracteres</label>
               <input type="text" id="sheetOrder" value="ABCDEFGHIJKLMNOPQRSTUVWXYZ" />
             </div>
+            <button type="button" id="btnStandardSheet" class="btn btn-outline sheet-standard-button">
+              Restablecer estándar A-Z (7 × 4)
+            </button>
             <label class="btn btn-outline upload-label">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                 <rect x="3" y="3" width="18" height="18" rx="2" />
@@ -162,60 +173,94 @@
             </label>
           </div>
         </section>
+      </section>
 
-        <section class="card">
-          <h2>Vista previa de texto</h2>
+      <section class="glyph-grid-panel card md:col-span-7">
+        <div class="grid-header">
+          <h2>Glifos cargados (<span id="loadedCount">0</span>/<span id="totalCount">83</span>)</h2>
+          <button type="button" id="btnResetAll" class="btn btn-danger-ghost">Vaciar todo</button>
+        </div>
+        <div class="glyph-filters" role="group" aria-label="Filtrar glifos por categoría">
+          <button type="button" class="glyph-filter active" data-glyph-filter="all" aria-pressed="true">Todos</button>
+          <button type="button" class="glyph-filter" data-glyph-filter="uppercase" aria-pressed="false">Mayúsculas</button>
+          <button type="button" class="glyph-filter" data-glyph-filter="lowercase" aria-pressed="false">Minúsculas</button>
+          <button type="button" class="glyph-filter" data-glyph-filter="accented" aria-pressed="false">Especiales con acento</button>
+          <button type="button" class="glyph-filter" data-glyph-filter="symbols" aria-pressed="false">Especiales sin acento</button>
+          <button type="button" class="glyph-filter" data-glyph-filter="numbers" aria-pressed="false">Números</button>
+        </div>
+        <div id="glyphGrid" class="glyph-grid"></div>
+      </section>
+
+      <section class="card md:col-span-6 xl:col-span-4">
+        <h2>Metadatos de la fuente</h2>
+        <div class="field">
+          <label for="fontName">Nombre de la fuente</label>
+          <input type="text" id="fontName" value="SRLUCXS Metal" placeholder="Ej. SRLUCXS Metal" />
+        </div>
+        <div class="field-row">
           <div class="field">
-            <input type="text" id="previewText" value="SRLUCXS" placeholder="Escribe para probar..." />
+            <label for="fontStyle">Estilo</label>
+            <input type="text" id="fontStyle" value="Regular" />
           </div>
-          <div id="previewStage" class="preview-stage" aria-live="polite"></div>
-          <p id="statusMessage" class="status-message">Listo. Dibuja o carga glifos para compilar tu fuente.</p>
-        </section>
-      </aside>
-
-      <!-- Panel derecho: Editor de glifo y cuadrícula del abecedario -->
-      <section class="editor-area">
-        <div class="canvas-panel card">
-          <div class="canvas-header">
-            <div>
-              <h2>Editando letra: <span id="editorCharTitle" class="accent-text">A</span></h2>
-              <p class="subtitle">Apoya las letras en la línea base y llega hasta la línea de altura.</p>
-            </div>
-            <button type="button" id="btnApplyCurve" class="btn btn-secondary" title="Generar trazo de prueba">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                <path d="M4 18c4-12 12-12 16 0" />
-              </svg>
-              Guía curva
-            </button>
-          </div>
-          <div class="canvas-wrap">
-            <div class="stage">
-              <canvas id="glyphCanvas" width="500" height="500"></canvas>
-              <div class="guide cap"><span>Altura</span></div>
-              <div class="guide base"><span>Línea base</span></div>
-            </div>
-            <div id="curveGuide" class="curve-guide hidden" aria-hidden="true"></div>
+          <div class="field">
+            <label for="spacing">Espaciado</label>
+            <input type="number" id="spacing" value="50" min="0" max="200" step="5" />
           </div>
         </div>
-
-        <div class="glyph-grid-panel card">
-          <div class="grid-header">
-            <h2>Glifos cargados (<span id="loadedCount">0</span>/<span id="totalCount">83</span>)</h2>
-            <button type="button" id="btnResetAll" class="btn btn-danger-ghost">Vaciar todo</button>
-          </div>
-          <div class="glyph-filters" role="group" aria-label="Filtrar glifos por categoría">
-            <button type="button" class="glyph-filter active" data-glyph-filter="all" aria-pressed="true">Todos</button>
-            <button type="button" class="glyph-filter" data-glyph-filter="uppercase" aria-pressed="false">Mayúsculas</button>
-            <button type="button" class="glyph-filter" data-glyph-filter="lowercase" aria-pressed="false">Minúsculas</button>
-            <button type="button" class="glyph-filter" data-glyph-filter="accented" aria-pressed="false">Especiales con acento</button>
-            <button type="button" class="glyph-filter" data-glyph-filter="symbols" aria-pressed="false">Especiales sin acento</button>
-            <button type="button" class="glyph-filter" data-glyph-filter="numbers" aria-pressed="false">Números</button>
-          </div>
-          <div id="glyphGrid" class="glyph-grid"></div>
+        <div class="field range-field threshold-control">
+          <label for="traceThreshold">Umbral de imagen <output id="thresholdVal" class="range-value" for="traceThreshold">128</output></label>
+          <input type="range" id="traceThreshold" min="20" max="235" value="128" />
+          <p class="control-hint">Ajusta qué tonos se reconocen como trazo; un valor mayor detecta tonos más claros.</p>
+        </div>
+        <div class="field checkbox-row invert-option">
+          <input type="checkbox" id="invertColors" aria-describedby="invertHelp" />
+          <label for="invertColors">
+            <span class="invert-switch" aria-hidden="true"></span>
+            <span class="invert-copy">
+              <span class="invert-title">Invertir colores al importar</span>
+              <span class="control-hint" id="invertHelp">En imágenes individuales, previsualiza el resultado en el lienzo antes de guardarlo. En hojas, el ajuste se aplica al cargar.</span>
+            </span>
+          </label>
         </div>
       </section>
+
+      <section class="card md:col-span-12 xl:col-span-4">
+        <h2>Vista previa de texto</h2>
+        <div class="field">
+          <input type="text" id="previewText" value="SRLUCXS" placeholder="Escribe para probar..." />
+        </div>
+        <div id="previewStage" class="preview-stage" aria-live="polite"></div>
+        <p id="statusMessage" class="status-message">Listo. Dibuja o carga glifos para compilar tu fuente.</p>
+      </section>
+
+      <section class="card md:col-span-6 xl:col-span-4">
+        <h2>Biblioteca de tipografías</h2>
+        <div class="field">
+          <label for="savedFontList">Tipografías guardadas</label>
+          <select id="savedFontList">
+            <option value="">Selecciona una tipografía...</option>
+          </select>
+        </div>
+        <div class="font-library-actions">
+          <button type="button" id="btnLoadSavedFont" class="btn btn-secondary" disabled>Cargar</button>
+          <button type="button" id="btnDownloadSavedFont" class="btn btn-secondary" disabled>Descargar .OTF</button>
+          <button type="button" id="btnDeleteSavedFont" class="btn btn-danger-ghost" disabled>Eliminar</button>
+        </div>
+      </section>
+
     </main>
   </div>
+
+  <dialog id="aiGuideDialog" class="guide-dialog" aria-labelledby="aiGuideTitle">
+    <div class="guide-dialog-header">
+      <h2 id="aiGuideTitle">Guía de uso con IA</h2>
+      <button type="button" id="btnCloseAiGuide" class="btn btn-secondary" aria-label="Cerrar guía">Cerrar</button>
+    </div>
+    <div id="aiGuidePreview" class="guide-preview"></div>
+    <div class="guide-dialog-footer">
+      <button type="button" id="btnDownloadAiGuide" class="btn btn-primary">Descargar guía .md</button>
+    </div>
+  </dialog>
 
   <script src="js/vectorizer.js"></script>
   <script src="js/fontBuilder.js"></script>
